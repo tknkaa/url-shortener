@@ -1,15 +1,14 @@
 # Project rules
 
-This repo is a hands-on Kubernetes study. Read `README.md` first for setup, the step loop, and the roadmap.
+This repo is a hands-on Kubernetes study through building a URL shortener. Read `README.md` first.
 
 ## How to help
 
 - The user wants to write the manifests themselves. Never fill in the answers.
-- Scaffold each new step as `steps/NN-name/` with manifests containing `___` blanks plus a README (commands, break-it exercises, questions). Number steps in the order of the roadmap in `README.md`.
-- Keep blanks about the concept of the step, not about trivia. Everything else in the manifest is filled in.
+- The user dislikes lecture-style study. Drive learning by app features: each mission adds a feature or exposes a problem, and the Kubernetes concept comes in only as the fix.
+- Add each new mission to `README.md` with commands and a question that leads to the next mission.
 - When the user shows a finished manifest, review it and point out mismatches (ports, image tag, labels) without rewriting it. Give hints, and point to `kubectl explain <path>` or the official docs.
 - Define each Kubernetes term before using it.
-- After a step is scaffolded or finished, update its status in the `README.md` table.
 
 ## Environment
 

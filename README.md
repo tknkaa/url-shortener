@@ -1,6 +1,6 @@
-# k8s study
+# url-shortener
 
-Learn Kubernetes by deploying one small app (`app/`, a Go HTTP server that returns its hostname) and adding one concept per step.
+Learn Kubernetes by building a URL shortener. Add a Kubernetes feature only when the app runs into a problem that needs it.
 
 ## Setup
 
@@ -11,36 +11,28 @@ systemctl --user enable --now podman.socket
 minikube start
 ```
 
-The socket lets minikube find local images by name.
+## Mission 1: run it on the cluster
 
-## Loop for every step
+Write `k8s/deployment.yaml` (2 replicas) and `k8s/service.yaml` yourself.
 
 ```sh
-docker build -t hello:v1 app/
-minikube image load localhost/hello:v1
-kubectl apply -f steps/<NN-name>/
-yamlfmt .
+docker build -t shortener:v1 .
+minikube image load localhost/shortener:v1
+kubectl apply -f k8s/
 ```
 
-Each step directory has manifests with `___` blanks and a README with commands and break-it exercises.
+Try it from a throwaway Pod inside the cluster. `kubectl port-forward` sticks to one Pod, so it would hide the bug.
 
-## Steps
+```sh
+kubectl run curl --rm -it --image=curlimages/curl -- sh
+curl -X POST -d url=https://kubernetes.io shortener:8000/shorten
+curl -i shortener:8000/<code>
+```
 
-| Step | Concept | Status |
-|---|---|---|
-| 01-pod | Pod | scaffolded |
-| 02-deployment | Deployment, ReplicaSet, self-healing | done |
-| 03-service | Service, Ingress | scaffolded |
-| 04-config | ConfigMap, Secret | todo |
-| 05-database | StatefulSet, PersistentVolumeClaim | todo |
-| 06-rollout | Rolling update, rollback | todo |
-| 07-probes | Liveness/readiness probes, resource limits | todo |
-| 08-package | Helm or Kustomize | todo |
+Run the second `curl` several times. Something breaks. Why? The answer is the next mission.
 
-Update the status column as steps are finished.
+## Pitfalls
 
-## Pitfalls found so far
-
-- podman names images `localhost/<name>`, so manifests must use `image: localhost/hello:v1`.
-- `minikube image load <name>` needs `podman.socket`. Without it, load a tar: `podman save localhost/hello:v1 -o tmp/hello.tar && minikube image load tmp/hello.tar`.
+- podman names images `localhost/<name>`, so manifests must use `image: localhost/shortener:v1`.
+- `minikube image load <name>` needs `podman.socket`. Without it, load a tar: `podman save localhost/shortener:v1 -o tmp/shortener.tar && minikube image load tmp/shortener.tar`.
 - The image shows `46 years ago` because the distroless base fixes build timestamps. It is harmless.
