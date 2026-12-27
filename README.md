@@ -112,8 +112,35 @@ Open the URL, shorten a link, and click the result.
 
 Look at the short URL you got. Would you send that to a friend? What would you need to serve it at a plain name like `http://short.local/<code>`?
 
+## Mission 6: serve it at a name
+
+An Ingress is a rule like "requests for host `short.local` go to Service `shortener`". An Ingress controller (here nginx, from a minikube addon) reads those rules and does the routing. One controller can serve many apps by name.
+
+```sh
+minikube addons enable ingress
+kubectl -n ingress-nginx get svc ingress-nginx-controller
+```
+
+Write `k8s/ingress.yaml` yourself: host `short.local`, every path to Service `shortener` port 8000 (`kubectl explain ingress.spec.rules`). Set `ingressClassName: nginx`. Then put the Service back to `type: ClusterIP`: the controller is now the only way in.
+
+```sh
+kubectl apply -f k8s/
+kubectl get ingress
+minikube service ingress-nginx-controller -n ingress-nginx --url   # keep it open; the first URL is HTTP
+```
+
+Map the name to your machine, then open `http://short.local:<port>/` in the browser:
+
+```sh
+echo '127.0.0.1 short.local' | sudo tee -a /etc/hosts
+```
+
+Without `/etc/hosts`, try `curl -H 'Host: short.local' http://127.0.0.1:<port>/` and then the same URL without `-H`. Why does one fail?
+
 ## Pitfalls
 
 - podman names images `localhost/<name>`, so manifests must use `image: localhost/shortener:v1`.
 - `minikube image load <name>` needs `podman.socket`. Without it, load a tar: `podman save localhost/shortener:v1 -o tmp/shortener.tar && minikube image load tmp/shortener.tar`.
 - The image shows `46 years ago` because the distroless base fixes build timestamps. It is harmless.
+- Rootless podman cannot open ports below 1024 (`net.ipv4.ip_unprivileged_port_start = 1024`), so the Ingress is reached on a high port through `minikube service`, not on port 80.
+- The ingress nginx starts one worker per CPU, and on reload it can hit the node's 2048-process limit (`pthread_create() failed` in its log, requests hang). Fix: `kubectl -n ingress-nginx patch cm ingress-nginx-controller --type merge -p '{"data":{"worker-processes":"2"}}'` and `kubectl -n ingress-nginx rollout restart deploy/ingress-nginx-controller`.
