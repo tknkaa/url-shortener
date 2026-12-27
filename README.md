@@ -51,6 +51,30 @@ kubectl get pods   # a new Pod appears
 
 Open the same short URL again. What happened, and why did a new Pod appear? Where should the links live so that any Pod, old or new, can find them?
 
+## Mission 3: share the links through Redis
+
+Links must live outside the app Pods. The app (`shortener:v2`) stores them in Redis when the environment variable `REDIS_ADDR` is set (for example `redis:6379`), and in memory otherwise. Its log prints which store it uses.
+
+Write these yourself:
+
+- `k8s/redis.yaml`: a Deployment (1 replica, image `redis:8`, port 6379) and a Service named `redis`
+- `k8s/deployment.yaml`: image `localhost/shortener:v2`, `replicas: 2` again, and `REDIS_ADDR` set for the container (`kubectl explain deployment.spec.template.spec.containers.env`)
+
+```sh
+docker build -t shortener:v2 .
+minikube image load localhost/shortener:v2
+kubectl apply -f k8s/
+kubectl logs -l app=shortener   # expect "store: redis redis:6379"
+```
+
+Repeat the Mission 1 and Mission 2 checks. Both should pass now. Then delete the Redis Pod instead:
+
+```sh
+kubectl delete pod -l app=redis
+```
+
+Open an old short URL. What happened? Redis is a Pod too.
+
 ## Pitfalls
 
 - podman names images `localhost/<name>`, so manifests must use `image: localhost/shortener:v1`.
