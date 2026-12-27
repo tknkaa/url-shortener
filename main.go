@@ -6,8 +6,10 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/redis/go-redis/v9"
@@ -66,6 +68,15 @@ func newStore() (store, string) {
 	return &memoryStore{links: map[string]string{}}, "memory"
 }
 
+var page = template.Must(template.New("page").Parse(`<!doctype html>
+<title>shortener</title>
+<form method="post" action="/shorten">
+  <input name="url" type="url" placeholder="https://example.com" required size="40">
+  <button>Shorten</button>
+</form>
+{{if .}}<p><a href="{{.}}">{{.}}</a></p>{{end}}
+`))
+
 func main() {
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -86,7 +97,15 @@ func main() {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		fmt.Fprintf(w, "%s (saved by %s)\n", code, host)
+		short := "http://" + r.Host + "/" + code
+		if strings.Contains(r.Header.Get("Accept"), "text/html") {
+			page.Execute(w, short)
+			return
+		}
+		fmt.Fprintf(w, "%s (saved by %s)\n", short, host)
+	})
+	http.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		page.Execute(w, "")
 	})
 	http.HandleFunc("GET /{code}", func(w http.ResponseWriter, r *http.Request) {
 		url, ok, err := s.find(r.Context(), r.PathValue("code"))
