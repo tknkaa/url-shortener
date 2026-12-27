@@ -1,6 +1,6 @@
 FROM golang:1.27 AS build
 WORKDIR /src
-COPY go.mod main.go ./
+COPY go.mod go.sum main.go ./
 RUN CGO_ENABLED=0 go build -o /shortener .
 
 FROM gcr.io/distroless/static
