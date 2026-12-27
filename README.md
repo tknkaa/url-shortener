@@ -31,6 +31,26 @@ curl -i shortener:8000/<code>
 
 Run the second `curl` several times. Something breaks. Why? The answer is the next mission.
 
+## Mission 2: is one replica enough?
+
+The Service sends each request to either Pod, and each Pod keeps its own `map` in memory. So try one Pod only.
+
+Change `replicas` to `1` in `k8s/deployment.yaml` and apply it.
+
+```sh
+kubectl apply -f k8s/
+kubectl get pods
+```
+
+Shorten a URL and confirm `curl -i shortener:8000/<code>` always works. Then kill the Pod.
+
+```sh
+kubectl delete pod -l app=shortener
+kubectl get pods   # a new Pod appears
+```
+
+Open the same short URL again. What happened, and why did a new Pod appear? Where should the links live so that any Pod, old or new, can find them?
+
 ## Pitfalls
 
 - podman names images `localhost/<name>`, so manifests must use `image: localhost/shortener:v1`.
