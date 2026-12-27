@@ -75,6 +75,24 @@ kubectl delete pod -l app=redis
 
 Open an old short URL. What happened? Redis is a Pod too.
 
+## Mission 4: keep Redis data across Pod restarts
+
+Redis writes its data to `/data` inside the container. That directory dies with the Pod. Give it a disk that lives outside the Pod.
+
+Write these yourself in `k8s/redis.yaml`:
+
+- a PersistentVolumeClaim named `redis-data` asking for `1Gi` with access mode `ReadWriteOnce` (`kubectl explain persistentvolumeclaim.spec`)
+- in the Redis Deployment, a volume that uses the claim (`kubectl explain deployment.spec.template.spec.volumes.persistentVolumeClaim`) and a mount of it at `/data` (`kubectl explain deployment.spec.template.spec.containers.volumeMounts`)
+
+```sh
+kubectl apply -f k8s/
+kubectl get pvc   # STATUS should be Bound
+```
+
+Shorten a URL, delete the Redis Pod, and open the short URL again. It should still work.
+
+Now set `replicas: 2` for Redis and apply. Does the second Redis Pod start? If it does, do both Pods hold the same links?
+
 ## Pitfalls
 
 - podman names images `localhost/<name>`, so manifests must use `image: localhost/shortener:v1`.
