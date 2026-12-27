@@ -93,6 +93,25 @@ Shorten a URL, delete the Redis Pod, and open the short URL again. It should sti
 
 Now set `replicas: 2` for Redis and apply. Does the second Redis Pod start? If it does, do both Pods hold the same links?
 
+## Mission 5: use it from your browser
+
+The app (`shortener:v3`) now serves a form at `/`. But the Service only has an IP inside the cluster, so your browser cannot reach it.
+
+Change `k8s/service.yaml` so the Service is also reachable from outside the cluster (`kubectl explain service.spec.type`). Then:
+
+```sh
+docker build -t shortener:v3 .
+minikube image load localhost/shortener:v3
+# set image: localhost/shortener:v3 in k8s/deployment.yaml
+kubectl apply -f k8s/
+kubectl get svc shortener          # what changed in TYPE and PORT(S)?
+minikube service shortener --url   # prints a URL you can open
+```
+
+Open the URL, shorten a link, and click the result.
+
+Look at the short URL you got. Would you send that to a friend? What would you need to serve it at a plain name like `http://short.local/<code>`?
+
 ## Pitfalls
 
 - podman names images `localhost/<name>`, so manifests must use `image: localhost/shortener:v1`.

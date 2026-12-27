@@ -3,6 +3,7 @@ kind: Service
 metadata:
   name: shortener
 spec:
+  type: LoadBalancer
   selector:
     app: shortener
   ports:

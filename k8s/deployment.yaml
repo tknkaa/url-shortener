@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: shortener
-          image: localhost/shortener:v2
+          image: localhost/shortener:v3
           ports:
             - containerPort: 8000
           env:
