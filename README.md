@@ -137,6 +137,26 @@ echo '127.0.0.1 short.local' | sudo tee -a /etc/hosts
 
 Without `/etc/hosts`, try `curl -H 'Host: short.local' http://127.0.0.1:<port>/` and then the same URL without `-H`. Why does one fail?
 
+## Mission 7: two Redis Pods
+
+Mission 4 ended with a question you skipped. Try it now. Set `replicas: 2` in the Redis Deployment in `k8s/redis.yaml`.
+
+```sh
+kubectl apply -f k8s/
+kubectl get pods -l app=redis -o wide
+```
+
+Shorten a few URLs from the browser, then open each one several times. Then look inside each Redis Pod:
+
+```sh
+kubectl exec <redis-pod> -- redis-cli keys '*'
+kubectl exec <redis-pod> -- ls -l /data
+```
+
+Do both Pods hold the same links? Both Pods mount the same disk. Is that good or bad here? What would each Redis Pod need instead?
+
+Set `replicas` back to `1` when you are done.
+
 ## Pitfalls
 
 - podman names images `localhost/<name>`, so manifests must use `image: localhost/shortener:v1`.
