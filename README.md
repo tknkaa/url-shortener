@@ -1,19 +1,21 @@
 # url-shortener
 
-Learn Kubernetes by building a URL shortener. Add a Kubernetes feature only when the app runs into a problem that needs it.
+URL短縮サービスを作りながら Kubernetes を学ぶ。Kubernetes の機能は、アプリがそれを必要とする問題にぶつかったときにだけ導入する。
 
-## Setup
+目標は、GCP や Azure のようなマネージドクラウドが裏で何をしているかを理解すること。Cloud Run や Cloud SQL などのサービスは、このリポジトリで手で組む replica・ディスク・failover を隠している。
 
-Enter the devShell (`direnv allow` or `nix develop`). It provides `minikube`, `kubectl`, `go`, `yamlfmt`, and a `docker` wrapper that runs `podman`.
+## セットアップ
+
+devShell に入る（`direnv allow` または `nix develop`）。`minikube`、`kubectl`、`go`、`yamlfmt`、`podman` を動かす `docker` ラッパーが使える。
 
 ```sh
 systemctl --user enable --now podman.socket
 minikube start
 ```
 
-## Mission 1: run it on the cluster
+## Mission 1: クラスタで動かす
 
-Write `k8s/deployment.yaml` (2 replicas) and `k8s/service.yaml` yourself.
+`k8s/deployment.yaml`（replica 2）と `k8s/service.yaml` を自分で書く。
 
 ```sh
 docker build -t shortener:v1 .
@@ -21,7 +23,7 @@ minikube image load localhost/shortener:v1
 kubectl apply -f k8s/
 ```
 
-Try it from a throwaway Pod inside the cluster. `kubectl port-forward` sticks to one Pod, so it would hide the bug.
+クラスタ内の使い捨て Pod から試す。`kubectl port-forward` は1つの Pod に固定されるので、バグが隠れてしまう。
 
 ```sh
 kubectl run curl --rm -it --image=curlimages/curl -- sh
@@ -29,137 +31,137 @@ curl -X POST -d url=https://kubernetes.io shortener:8000/shorten
 curl -i shortener:8000/<code>
 ```
 
-Run the second `curl` several times. Something breaks. Why? The answer is the next mission.
+2つ目の `curl` を何度か実行する。何かが壊れる。なぜ？　答えは次のミッション。
 
-## Mission 2: is one replica enough?
+## Mission 2: replica は1つで足りる？
 
-The Service sends each request to either Pod, and each Pod keeps its own `map` in memory. So try one Pod only.
+Service は各リクエストをどちらかの Pod に送り、各 Pod は自分のメモリに `map` を持っている。なので Pod を1つだけにしてみる。
 
-Change `replicas` to `1` in `k8s/deployment.yaml` and apply it.
+`k8s/deployment.yaml` の `replicas` を `1` にして apply する。
 
 ```sh
 kubectl apply -f k8s/
 kubectl get pods
 ```
 
-Shorten a URL and confirm `curl -i shortener:8000/<code>` always works. Then kill the Pod.
+URL を短縮し、`curl -i shortener:8000/<code>` が毎回成功することを確かめる。次に Pod を消す。
 
 ```sh
 kubectl delete pod -l app=shortener
-kubectl get pods   # a new Pod appears
+kubectl get pods   # 新しい Pod が現れる
 ```
 
-Open the same short URL again. What happened, and why did a new Pod appear? Where should the links live so that any Pod, old or new, can find them?
+同じ短縮URLをもう一度開く。何が起きた？　なぜ新しい Pod が現れた？　古い Pod でも新しい Pod でもリンクを見つけられるには、リンクをどこに置けばいい？
 
-## Mission 3: share the links through Redis
+## Mission 3: Redis でリンクを共有する
 
-Links must live outside the app Pods. The app (`shortener:v2`) stores them in Redis when the environment variable `REDIS_ADDR` is set (for example `redis:6379`), and in memory otherwise. Its log prints which store it uses.
+リンクは app の Pod の外に置く必要がある。app（`shortener:v2`）は環境変数 `REDIS_ADDR`（例：`redis:6379`）が設定されていれば Redis に、なければメモリに保存する。どちらを使っているかはログに出る。
 
-Write these yourself:
+次を自分で書く：
 
-- `k8s/redis.yaml`: a Deployment (1 replica, image `redis:8`, port 6379) and a Service named `redis`
-- `k8s/deployment.yaml`: image `localhost/shortener:v2`, `replicas: 2` again, and `REDIS_ADDR` set for the container (`kubectl explain deployment.spec.template.spec.containers.env`)
+- `k8s/redis.yaml`：Deployment（replica 1、image `redis:8`、port 6379）と `redis` という名前の Service
+- `k8s/deployment.yaml`：image を `localhost/shortener:v2` に、`replicas: 2` に戻し、コンテナに `REDIS_ADDR` を設定する（`kubectl explain deployment.spec.template.spec.containers.env`）
 
 ```sh
 docker build -t shortener:v2 .
 minikube image load localhost/shortener:v2
 kubectl apply -f k8s/
-kubectl logs -l app=shortener   # expect "store: redis redis:6379"
+kubectl logs -l app=shortener   # "store: redis redis:6379" が出るはず
 ```
 
-Repeat the Mission 1 and Mission 2 checks. Both should pass now. Then delete the Redis Pod instead:
+Mission 1 と Mission 2 の確認をもう一度やる。今度はどちらも通るはず。次に Redis の Pod を消す：
 
 ```sh
 kubectl delete pod -l app=redis
 ```
 
-Open an old short URL. What happened? Redis is a Pod too.
+古い短縮URLを開く。何が起きた？　Redis も Pod である。
 
-## Mission 4: keep Redis data across Pod restarts
+## Mission 4: Pod が再起動しても Redis のデータを残す
 
-Redis writes its data to `/data` inside the container. That directory dies with the Pod. Give it a disk that lives outside the Pod.
+Redis はコンテナ内の `/data` にデータを書く。このディレクトリは Pod と一緒に消える。Pod の外にあるディスクを渡す。
 
-Write these yourself in `k8s/redis.yaml`:
+`k8s/redis.yaml` に次を自分で書く：
 
-- a PersistentVolumeClaim named `redis-data` asking for `1Gi` with access mode `ReadWriteOnce` (`kubectl explain persistentvolumeclaim.spec`)
-- in the Redis Deployment, a volume that uses the claim (`kubectl explain deployment.spec.template.spec.volumes.persistentVolumeClaim`) and a mount of it at `/data` (`kubectl explain deployment.spec.template.spec.containers.volumeMounts`)
+- `redis-data` という名前の PersistentVolumeClaim。容量 `1Gi`、access mode `ReadWriteOnce`（`kubectl explain persistentvolumeclaim.spec`）
+- Redis の Deployment に、その claim を使う volume（`kubectl explain deployment.spec.template.spec.volumes.persistentVolumeClaim`）と、それを `/data` にマウントする設定（`kubectl explain deployment.spec.template.spec.containers.volumeMounts`）
 
 ```sh
 kubectl apply -f k8s/
-kubectl get pvc   # STATUS should be Bound
+kubectl get pvc   # STATUS が Bound になるはず
 ```
 
-Shorten a URL, delete the Redis Pod, and open the short URL again. It should still work.
+URL を短縮し、Redis の Pod を消し、短縮URLをもう一度開く。まだ動くはず。
 
-Now set `replicas: 2` for Redis and apply. Does the second Redis Pod start? If it does, do both Pods hold the same links?
+次に Redis を `replicas: 2` にして apply する。2つ目の Redis Pod は起動する？　起動したなら、両方の Pod は同じリンクを持っている？
 
-## Mission 5: use it from your browser
+## Mission 5: ブラウザから使う
 
-The app (`shortener:v3`) now serves a form at `/`. But the Service only has an IP inside the cluster, so your browser cannot reach it.
+app（`shortener:v3`）は `/` でフォームを返すようになった。しかし Service はクラスタ内の IP しか持たないので、ブラウザから届かない。
 
-Change `k8s/service.yaml` so the Service is also reachable from outside the cluster (`kubectl explain service.spec.type`). Then:
+`k8s/service.yaml` を変えて、Service にクラスタの外からも届くようにする（`kubectl explain service.spec.type`）。そのあと：
 
 ```sh
 docker build -t shortener:v3 .
 minikube image load localhost/shortener:v3
-# set image: localhost/shortener:v3 in k8s/deployment.yaml
+# k8s/deployment.yaml の image を localhost/shortener:v3 にする
 kubectl apply -f k8s/
-kubectl get svc shortener          # what changed in TYPE and PORT(S)?
-minikube service shortener --url   # prints a URL you can open
+kubectl get svc shortener          # TYPE と PORT(S) の何が変わった？
+minikube service shortener --url   # 開ける URL が表示される
 ```
 
-Open the URL, shorten a link, and click the result.
+URL を開き、リンクを短縮して、結果をクリックする。
 
-Look at the short URL you got. Would you send that to a friend? What would you need to serve it at a plain name like `http://short.local/<code>`?
+得られた短縮URLを見る。それを友達に送る？　`http://short.local/<code>` のような分かりやすい名前で出すには何が必要？
 
-## Mission 6: serve it at a name
+## Mission 6: 名前で公開する
 
-An Ingress is a rule like "requests for host `short.local` go to Service `shortener`". An Ingress controller (here nginx, from a minikube addon) reads those rules and does the routing. One controller can serve many apps by name.
+Ingress は「ホスト `short.local` へのリクエストは Service `shortener` へ」のようなルール。Ingress controller（ここでは minikube のアドオンの nginx）がそのルールを読んで振り分ける。1つの controller で複数のアプリを名前で出し分けられる。
 
 ```sh
 minikube addons enable ingress
 kubectl -n ingress-nginx get svc ingress-nginx-controller
 ```
 
-Write `k8s/ingress.yaml` yourself: host `short.local`, every path to Service `shortener` port 8000 (`kubectl explain ingress.spec.rules`). Set `ingressClassName: nginx`. Then put the Service back to `type: ClusterIP`: the controller is now the only way in.
+`k8s/ingress.yaml` を自分で書く：ホスト `short.local`、すべてのパスを Service `shortener` の port 8000 へ（`kubectl explain ingress.spec.rules`）。`ingressClassName: nginx` を設定する。そして Service を `type: ClusterIP` に戻す。これで controller が唯一の入口になる。
 
 ```sh
 kubectl apply -f k8s/
 kubectl get ingress
-minikube service ingress-nginx-controller -n ingress-nginx --url   # keep it open; the first URL is HTTP
+minikube service ingress-nginx-controller -n ingress-nginx --url   # 開いたままにする。最初の URL が HTTP
 ```
 
-Map the name to your machine, then open `http://short.local:<port>/` in the browser:
+名前を自分のマシンに向けてから、ブラウザで `http://short.local:<port>/` を開く：
 
 ```sh
 echo '127.0.0.1 short.local' | sudo tee -a /etc/hosts
 ```
 
-Without `/etc/hosts`, try `curl -H 'Host: short.local' http://127.0.0.1:<port>/` and then the same URL without `-H`. Why does one fail?
+`/etc/hosts` を使わない場合は、`curl -H 'Host: short.local' http://127.0.0.1:<port>/` を試し、次に `-H` なしで同じ URL を試す。なぜ片方は失敗する？
 
-## Mission 7: two Redis Pods
+## Mission 7: Redis の Pod を2つにする
 
-Mission 4 ended with a question you skipped. Try it now. Set `replicas: 2` in the Redis Deployment in `k8s/redis.yaml`.
+Mission 4 の最後の問いを飛ばしていたので、ここで試す。`k8s/redis.yaml` の Redis の Deployment を `replicas: 2` にする。
 
 ```sh
 kubectl apply -f k8s/
 kubectl get pods -l app=redis -o wide
 ```
 
-Shorten a few URLs from the browser, then open each one several times. Then look inside each Redis Pod:
+ブラウザでいくつか URL を短縮し、それぞれを何度か開く。次に各 Redis Pod の中を見る：
 
 ```sh
 kubectl exec <redis-pod> -- redis-cli keys '*'
 kubectl exec <redis-pod> -- ls -l /data
 ```
 
-Do both Pods hold the same links? Both Pods mount the same disk. Is that good or bad here? What would each Redis Pod need instead?
+両方の Pod は同じリンクを持っている？　両方の Pod が同じディスクをマウントしている。ここではそれは良いこと？悪いこと？　各 Redis Pod には代わりに何が必要？
 
-Set `replicas` back to `1` when you are done.
+終わったら `replicas` を `1` に戻す。
 
-## Mission 8: one disk per Redis Pod
+## Mission 8: Redis の Pod ごとにディスクを持たせる
 
-A Deployment gives every Pod the same volume, so two Redis Pods overwrite each other's `dump.rdb`. Run Redis with 2 replicas where each Pod gets its own disk and a fixed name (`redis-0`, `redis-1`). Use a StatefulSet (a workload like a Deployment that gives each Pod a stable name and its own PersistentVolumeClaim).
+Deployment はすべての Pod に同じ volume を渡すので、2つの Redis Pod が互いの `dump.rdb` を上書きする。各 Pod が自分のディスクと固定の名前（`redis-0`、`redis-1`）を持つ形で、Redis を replica 2 で動かす。StatefulSet（Deployment に似ているが、各 Pod に固定の名前と専用の PersistentVolumeClaim を与えるワークロード）を使う。
 
 ```sh
 kubectl apply -f k8s/
@@ -167,15 +169,15 @@ kubectl get pods -l app=redis
 kubectl get pvc
 ```
 
-Each Pod should have its own PVC. Delete `redis-1` and check that it comes back with the same name and the same PVC.
+各 Pod が自分の PVC を持っているはず。`redis-1` を消し、同じ名前・同じ PVC で戻ってくることを確かめる。
 
-Now shorten and open links several times. Do links still go missing? Each Pod has its own disk, but who copies data from one Redis to the other?
+次に、リンクを何度か短縮して開く。まだリンクが消える？　各 Pod は自分のディスクを持っているが、Redis から Redis へデータをコピーするのは誰？
 
-## Mission 9: let Redis copy itself
+## Mission 9: Redis に自分でコピーさせる
 
-Kubernetes never copies data between Pods. Redis does it itself: one primary takes writes, and a replica copies from it (`replicaof <host> <port>`). Make `redis-1` a replica of `redis-0`, and make the app talk to `redis-0` only.
+Kubernetes は Pod 間でデータをコピーしない。Redis が自分でやる：1つの primary が書き込みを受け、replica がそこからコピーする（`replicaof <host> <port>`）。`redis-1` を `redis-0` の replica にし、app は `redis-0` だけと話すようにする。
 
-Each Pod needs an address of its own, like `redis-0.redis`. Check whether it resolves now:
+各 Pod には `redis-0.redis` のような自分専用のアドレスが必要。いま名前解決できるか確かめる：
 
 ```sh
 kubectl run curl --rm -it --image=curlimages/curl -- sh
@@ -183,16 +185,30 @@ nslookup redis-0.redis
 ```
 
 ```sh
-kubectl exec redis-1 -- redis-cli info replication   # expect role:slave
+kubectl exec redis-1 -- redis-cli info replication   # role:slave が出るはず
 kubectl exec redis-1 -- redis-cli keys '*'
 ```
 
-Shorten and open links several times. Do they still go missing? Then delete `redis-0`. What happens to new shortens while it is gone?
+リンクを何度か短縮して開く。まだ消える？　次に `redis-0` を消す。それが落ちている間、新しい短縮はどうなる？
 
-## Pitfalls
+## ロードマップ
 
-- podman names images `localhost/<name>`, so manifests must use `image: localhost/shortener:v1`.
-- `minikube image load <name>` needs `podman.socket`. Without it, load a tar: `podman save localhost/shortener:v1 -o tmp/shortener.tar && minikube image load tmp/shortener.tar`.
-- The image shows `46 years ago` because the distroless base fixes build timestamps. It is harmless.
-- Rootless podman cannot open ports below 1024 (`net.ipv4.ip_unprivileged_port_start = 1024`), so the Ingress is reached on a high port through `minikube service`, not on port 80.
-- The ingress nginx starts one worker per CPU, and on reload it can hit the node's 2048-process limit (`pthread_create() failed` in its log, requests hang). Fix: `kubectl -n ingress-nginx patch cm ingress-nginx-controller --type merge -p '{"data":{"worker-processes":"2"}}'` and `kubectl -n ingress-nginx rollout restart deploy/ingress-nginx-controller`.
+ゴール：app でも Redis でも、どれか1つの Pod が落ちても短縮サービスが動き続け、リンクも消えない。そしてその理由を説明できる。そのうえで、Cloud SQL HA のようなマネージドサービスがどの部分を代わりにやってくれているか分かる。
+
+済み：共有ストア（Redis）、永続化（PVC）、Pod ごとのディスク（StatefulSet）、レプリケーション。この先はおおよそこの順：
+
+1. Secret：Redis のパスワードをイメージやマニフェストに書かない。
+2. Probe：準備できていない Pod や固まった Pod にリクエストを送らない。
+3. Rolling update：リンクを動かしたまま新バージョンを出す。
+4. Redis HA：primary が落ちたら replica が書き込みを引き継ぐ（failover）。
+5. オートスケール（HPA）：負荷に応じて app の Pod 数を変える。
+6. 監視：どこが遅いか、落ちているかを見る。
+7. キャッシュ：よく使われるリンクを app の近くに置き、Redis の負荷を減らす。
+
+## ハマりどころ
+
+- podman はイメージを `localhost/<name>` と名付けるので、マニフェストは `image: localhost/shortener:v1` にする。
+- `minikube image load <name>` には `podman.socket` が必要。なければ tar で読み込む：`podman save localhost/shortener:v1 -o tmp/shortener.tar && minikube image load tmp/shortener.tar`。
+- distroless のベースイメージがビルド時刻を固定するので、イメージに `46 years ago` と出る。害はない。
+- rootless podman は 1024 未満のポートを開けない（`net.ipv4.ip_unprivileged_port_start = 1024`）ので、Ingress には port 80 ではなく `minikube service` 経由の高いポートで届く。
+- ingress の nginx は CPU ごとに worker を1つ起動し、reload 時にノードの 2048 プロセス上限に当たることがある（ログに `pthread_create() failed`、リクエストが固まる）。対処：`kubectl -n ingress-nginx patch cm ingress-nginx-controller --type merge -p '{"data":{"worker-processes":"2"}}'` と `kubectl -n ingress-nginx rollout restart deploy/ingress-nginx-controller`。
