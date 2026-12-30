@@ -157,6 +157,38 @@ Do both Pods hold the same links? Both Pods mount the same disk. Is that good or
 
 Set `replicas` back to `1` when you are done.
 
+## Mission 8: one disk per Redis Pod
+
+A Deployment gives every Pod the same volume, so two Redis Pods overwrite each other's `dump.rdb`. Run Redis with 2 replicas where each Pod gets its own disk and a fixed name (`redis-0`, `redis-1`). Use a StatefulSet (a workload like a Deployment that gives each Pod a stable name and its own PersistentVolumeClaim).
+
+```sh
+kubectl apply -f k8s/
+kubectl get pods -l app=redis
+kubectl get pvc
+```
+
+Each Pod should have its own PVC. Delete `redis-1` and check that it comes back with the same name and the same PVC.
+
+Now shorten and open links several times. Do links still go missing? Each Pod has its own disk, but who copies data from one Redis to the other?
+
+## Mission 9: let Redis copy itself
+
+Kubernetes never copies data between Pods. Redis does it itself: one primary takes writes, and a replica copies from it (`replicaof <host> <port>`). Make `redis-1` a replica of `redis-0`, and make the app talk to `redis-0` only.
+
+Each Pod needs an address of its own, like `redis-0.redis`. Check whether it resolves now:
+
+```sh
+kubectl run curl --rm -it --image=curlimages/curl -- sh
+nslookup redis-0.redis
+```
+
+```sh
+kubectl exec redis-1 -- redis-cli info replication   # expect role:slave
+kubectl exec redis-1 -- redis-cli keys '*'
+```
+
+Shorten and open links several times. Do they still go missing? Then delete `redis-0`. What happens to new shortens while it is gone?
+
 ## Pitfalls
 
 - podman names images `localhost/<name>`, so manifests must use `image: localhost/shortener:v1`.

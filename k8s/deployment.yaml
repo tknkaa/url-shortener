@@ -17,4 +17,4 @@ spec:
           image: localhost/shortener:v3
           env:
             - name: REDIS_ADDR
-              value: "redis:6379"
+              value: "redis-0.redis:6379"
