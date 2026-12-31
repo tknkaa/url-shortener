@@ -211,6 +211,27 @@ kubectl apply -f k8s/
 
 Secret は暗号化されている？　`kubectl get secret <name> -o yaml` で中身を見てみる。
 
+## Mission 11: 起動直後の Pod にリクエストを送らない
+
+app（`shortener:v5`）は起動してから準備ができるまで 20 秒かかる（環境変数 `WARMUP` で変えられる）。その間はどのリクエストにも `503 warming up` を返す。準備ができると `GET /healthz` が `200 ok` を返す。
+
+`k8s/deployment.yaml` の image を `localhost/shortener:v5` にして apply し、クラスタ内から叩き続けながら app の Pod を1つ消す。
+
+```sh
+kubectl run curl --rm -it --image=curlimages/curl -- sh
+while true; do curl -s -o /dev/null -w "%{http_code}\n" shortener:8000/; sleep 0.5; done
+```
+
+```sh
+kubectl delete pod <shortener の Pod を1つ>
+```
+
+`503` が混ざるはず。準備ができていない Pod には Service がリクエストを送らないようにする。readinessProbe（kubelet が定期的に Pod を確かめ、失敗している間は Service の送り先から外す仕組み）を使う。
+
+確認：同じ手順で Pod を消しても `503` が出ず、新しい Pod が `kubectl get pods` で `0/1` から `1/1` になる。
+
+準備はできたあとで app が固まったら（リクエストに一切応えなくなったら）、Kubernetes は気づける？
+
 ## ロードマップ
 
 ゴール：app でも Redis でも、どれか1つの Pod が落ちても短縮サービスが動き続け、リンクも消えない。そしてその理由を説明できる。そのうえで、Cloud SQL HA のようなマネージドサービスがどの部分を代わりにやってくれているか分かる。
@@ -218,7 +239,7 @@ Secret は暗号化されている？　`kubectl get secret <name> -o yaml` で�
 済み：共有ストア（Redis）、永続化（PVC）、Pod ごとのディスク（StatefulSet）、レプリケーション。この先はおおよそこの順：
 
 1. Secret：Redis のパスワードをイメージやマニフェストに書かない（Mission 10）。
-2. Probe：準備できていない Pod や固まった Pod にリクエストを送らない。
+2. Probe：準備できていない Pod や固まった Pod にリクエストを送らない（Mission 11）。
 3. Rolling update：リンクを動かしたまま新バージョンを出す。
 4. Redis HA：primary が落ちたら replica が書き込みを引き継ぐ（failover）。
 5. オートスケール（HPA）：負荷に応じて app の Pod 数を変える。

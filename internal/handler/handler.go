@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"net/http"
 	"strings"
+	"time"
 
 	"shortener/internal/store"
 )
@@ -26,8 +27,9 @@ func newCode() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-func Register(s store.Store, host string) {
-	http.HandleFunc("POST /shorten", func(w http.ResponseWriter, r *http.Request) {
+func New(s store.Store, host string, warmupTime time.Duration) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /shorten", func(w http.ResponseWriter, r *http.Request) {
 		url := r.FormValue("url")
 		if url == "" {
 			http.Error(w, "url is required", http.StatusBadRequest)
@@ -45,10 +47,10 @@ func Register(s store.Store, host string) {
 		}
 		fmt.Fprintf(w, "%s (saved by %s)\n", short, host)
 	})
-	http.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		page.Execute(w, "")
 	})
-	http.HandleFunc("GET /{code}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /{code}", func(w http.ResponseWriter, r *http.Request) {
 		url, ok, err := s.Find(r.Context(), r.PathValue("code"))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -60,4 +62,8 @@ func Register(s store.Store, host string) {
 		}
 		http.Redirect(w, r, url, http.StatusFound)
 	})
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("ok\n"))
+	})
+	return startWarmup(warmupTime).wrap(mux)
 }
