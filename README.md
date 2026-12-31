@@ -250,6 +250,34 @@ readinessProbe は Pod を送り先から外すだけなので、サービス全
 
 `/freeze` を送ってから戻るまで何秒かかった？　その時間は何で決まっている？
 
+## Mission 13: 止めずに新バージョンを出す
+
+新機能：app（`shortener:v7`）は短縮コードを自分で選べる（`code=` を付ける。使用済みなら `409`）。
+
+```sh
+curl -X POST -d url=https://kubernetes.io -d code=k8s shortener:8000/shorten
+```
+
+クラスタ内から叩き続けながら、image を `localhost/shortener:v7` にして apply する。
+
+```sh
+while true; do curl -s -o /dev/null -w "%{http_code}\n" shortener:8000/; sleep 0.2; done
+```
+
+```sh
+kubectl rollout status deploy/shortener
+kubectl rollout history deploy/shortener
+```
+
+`200` 以外は出た？　Deployment は古い Pod と新しい Pod をどんな順で入れ替えた？　`kubectl explain deployment.spec.strategy` で、入れ替え方を決める設定を見る。
+
+次に、リリースをミスする：image を存在しないタグ `localhost/shortener:v77` にして apply する。
+
+- `kubectl get pods` はどうなる？　サービスは止まった？
+- 1つ前のバージョンに戻す（`kubectl rollout --help`）。
+
+確認：ミスしたリリース中も `200` が続き、戻したあと `code=` が使える。
+
 ## ロードマップ
 
 ゴール：app でも Redis でも、どれか1つの Pod が落ちても短縮サービスが動き続け、リンクも消えない。そしてその理由を説明できる。そのうえで、Cloud SQL HA のようなマネージドサービスがどの部分を代わりにやってくれているか分かる。
@@ -258,7 +286,7 @@ readinessProbe は Pod を送り先から外すだけなので、サービス全
 
 1. Secret：Redis のパスワードをイメージやマニフェストに書かない（Mission 10）。
 2. Probe：準備できていない Pod や固まった Pod にリクエストを送らない（Mission 11）。
-3. Rolling update：リンクを動かしたまま新バージョンを出す。
+3. Rolling update：リンクを動かしたまま新バージョンを出す（Mission 13）。
 4. Redis HA：primary が落ちたら replica が書き込みを引き継ぐ（failover）。
 5. オートスケール（HPA）：負荷に応じて app の Pod 数を変える。
 6. 監視：どこが遅いか、落ちているかを見る。

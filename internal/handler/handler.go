@@ -16,6 +16,7 @@ var page = template.Must(template.New("page").Parse(`<!doctype html>
 <title>shortener</title>
 <form method="post" action="/shorten">
   <input name="url" type="url" placeholder="https://example.com" required size="40">
+  <input name="code" placeholder="custom code (optional)" size="20">
   <button>Shorten</button>
 </form>
 {{if .}}<p><a href="{{.}}">{{.}}</a></p>{{end}}
@@ -35,7 +36,16 @@ func New(s store.Store, host string, warmupTime time.Duration) http.Handler {
 			http.Error(w, "url is required", http.StatusBadRequest)
 			return
 		}
-		code := newCode()
+		code := r.FormValue("code")
+		if code == "" {
+			code = newCode()
+		} else if _, taken, err := s.Find(r.Context(), code); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		} else if taken {
+			http.Error(w, "code already taken", http.StatusConflict)
+			return
+		}
 		if err := s.Save(r.Context(), code, url); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

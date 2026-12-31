@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: shortener
-          image: localhost/shortener:v6
+          image: localhost/shortener:v7
           env:
             - name: REDIS_ADDR
               value: "redis-0.redis:6379"
