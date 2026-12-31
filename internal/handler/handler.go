@@ -65,5 +65,7 @@ func New(s store.Store, host string, warmupTime time.Duration) http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ok\n"))
 	})
-	return startWarmup(warmupTime).wrap(mux)
+	f := &freezer{}
+	mux.HandleFunc("POST /freeze", f.freeze)
+	return f.wrap(startWarmup(warmupTime).wrap(mux))
 }

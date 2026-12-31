@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: shortener
-          image: localhost/shortener:v5
+          image: localhost/shortener:v6
           env:
             - name: REDIS_ADDR
               value: "redis-0.redis:6379"
@@ -24,6 +24,10 @@ spec:
                   key: password
                   name: db-password
           readinessProbe:
+            httpGet:
+              port: 8000
+              path: /healthz
+          livenessProbe:
             httpGet:
               port: 8000
               path: /healthz

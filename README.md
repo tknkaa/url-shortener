@@ -232,6 +232,24 @@ kubectl delete pod <shortener の Pod を1つ>
 
 準備はできたあとで app が固まったら（リクエストに一切応えなくなったら）、Kubernetes は気づける？
 
+## Mission 12: 固まった Pod を作り直す
+
+app（`shortener:v6`）は `POST /freeze` を受けると固まり、以後どのリクエストにも応えなくなる（バグで固まった状態の再現）。image を `localhost/shortener:v6` にして apply し、両方の Pod を固める。
+
+```sh
+kubectl run freeze --rm -i --restart=Never --image=curlimages/curl -- sh -c "for ip in $(kubectl get pod -l app=shortener -o jsonpath='{.items[*].status.podIP}'); do curl -s -X POST \$ip:8000/freeze; done"
+```
+
+```sh
+kubectl get pods -l app=shortener   # 0/1 になる。何分待っても戻らない
+```
+
+readinessProbe は Pod を送り先から外すだけなので、サービス全体が止まったままになる。固まった Pod を自動で作り直すようにする。livenessProbe（失敗が続くと kubelet がコンテナを再起動する仕組み）を使う。
+
+確認：両方を固めても、少し待つと `RESTARTS` が増えて `1/1` に戻り、短縮とリダイレクトが動く。
+
+`/freeze` を送ってから戻るまで何秒かかった？　その時間は何で決まっている？
+
 ## ロードマップ
 
 ゴール：app でも Redis でも、どれか1つの Pod が落ちても短縮サービスが動き続け、リンクも消えない。そしてその理由を説明できる。そのうえで、Cloud SQL HA のようなマネージドサービスがどの部分を代わりにやってくれているか分かる。
