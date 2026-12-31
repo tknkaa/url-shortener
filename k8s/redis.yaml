@@ -27,12 +27,18 @@ spec:
       containers:
         - name: redis
           image: redis:8
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  key: password
+                  name: db-password
           volumeMounts:
             - name: redis-data
               mountPath: /data
           command: ["sh", "-c"]
           args:
-            - "if [ \"$HOSTNAME\" = \"redis-0\" ]; then\n  redis-server \nelse\n  redis-server --replicaof redis-0.redis 6379\nfi\n"
+            - "if [ \"$HOSTNAME\" = \"redis-0\" ]; then\n  redis-server --requirepass \"$REDIS_PASSWORD\"\nelse\n  redis-server --replicaof redis-0.redis 6379 --requirepass \"$REDIS_PASSWORD\" --masterauth \"$REDIS_PASSWORD\" \nfi\n"
   volumeClaimTemplates:
     - metadata:
         name: redis-data

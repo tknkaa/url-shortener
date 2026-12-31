@@ -191,13 +191,33 @@ kubectl exec redis-1 -- redis-cli keys '*'
 
 リンクを何度か短縮して開く。まだ消える？　次に `redis-0` を消す。それが落ちている間、新しい短縮はどうなる？
 
+## Mission 10: Redis にパスワードをかける
+
+いまはクラスタ内のどの Pod からでも Redis を読み書きできる。
+
+```sh
+kubectl run curl --rm -it --image=redis:8 -- redis-cli -h redis-0.redis keys '*'
+```
+
+Redis にパスワードを設定する。app（`shortener:v4`）は環境変数 `REDIS_PASSWORD` があればそれで接続する。パスワードはイメージにもマニフェストにも直接書かない。Secret（パスワードなどの機密値を保存し、Pod に環境変数やファイルとして渡す Kubernetes のオブジェクト）を使う。
+
+```sh
+docker build -t shortener:v4 .
+minikube image load localhost/shortener:v4
+kubectl apply -f k8s/
+```
+
+確認：上の `redis-cli` が `NOAUTH` で拒否され、短縮とリダイレクトは動き、`redis-1` の `info replication` が引き続き `master_link_status:up` になる。
+
+Secret は暗号化されている？　`kubectl get secret <name> -o yaml` で中身を見てみる。
+
 ## ロードマップ
 
 ゴール：app でも Redis でも、どれか1つの Pod が落ちても短縮サービスが動き続け、リンクも消えない。そしてその理由を説明できる。そのうえで、Cloud SQL HA のようなマネージドサービスがどの部分を代わりにやってくれているか分かる。
 
 済み：共有ストア（Redis）、永続化（PVC）、Pod ごとのディスク（StatefulSet）、レプリケーション。この先はおおよそこの順：
 
-1. Secret：Redis のパスワードをイメージやマニフェストに書かない。
+1. Secret：Redis のパスワードをイメージやマニフェストに書かない（Mission 10）。
 2. Probe：準備できていない Pod や固まった Pod にリクエストを送らない。
 3. Rolling update：リンクを動かしたまま新バージョンを出す。
 4. Redis HA：primary が落ちたら replica が書き込みを引き継ぐ（failover）。
